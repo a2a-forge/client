@@ -3,7 +3,14 @@
     "description": "Native A2A protocol client for A2A Forge CORE: JSON-RPC client implementing A2aClientInterface over a bounded PSR-18 transport, Agent Card discovery, and lossless remote-state mapping (F-A9).",
     "type": "library",
     "license": "MIT",
-    "keywords": ["a2a", "agent2agent", "ai-agents", "protocol", "client", "sdk"],
+    "keywords": [
+        "a2a",
+        "agent2agent",
+        "ai-agents",
+        "protocol",
+        "client",
+        "sdk"
+    ],
     "authors": [
         {
             "name": "A2A Forge contributors"
@@ -36,24 +43,6 @@
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../../packages/core",
-            "options": {
-                "symlink": true,
-                "versions": {"a2a-forge/core": "1.0.0"}
-            }
-        },
-        {
-            "type": "path",
-            "url": "../client-http",
-            "options": {
-                "symlink": true,
-                "versions": {"a2a-forge/client-http": "1.0.0"}
-            }
-        }
-    ],
     "scripts": {
         "test": "phpunit --colors=always"
     }
