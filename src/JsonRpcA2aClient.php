@@ -366,6 +366,38 @@ final class JsonRpcA2aClient implements A2aClientInterface
             ];
         }
 
+        // Spec 4.1.6: an immediately completed SendMessage may return a
+        // Message directly instead of a Task. Recognize and convert it
+        // before falling through to Task extraction.
+        if (isset($decoded['result']['message']) && is_array($decoded['result']['message'])) {
+            $message = $decoded['result']['message'];
+
+            // A valid Message MUST carry a non-empty "parts" array (spec 4.1.4);
+            // anything else is a malformed response.
+            $parts = $message['parts'] ?? null;
+            if (! is_array($parts) || $parts === []) {
+                return [
+                    'result'            => $this->transportFailureResult(
+                        $fallbackTaskId,
+                        $fallbackContextId,
+                        self::TRANSPORT_INVALID_RESPONSE,
+                        $status,
+                    ),
+                    'transportCategory' => self::TRANSPORT_INVALID_RESPONSE,
+                ];
+            }
+
+            return [
+                'result'            => $this->messageToResult(
+                    $message,
+                    $fallbackTaskId,
+                    $fallbackContextId,
+                    $status,
+                ),
+                'transportCategory' => null,
+            ];
+        }
+
         $task = self::extractTask($decoded);
 
         if ($task === null) {
@@ -488,6 +520,44 @@ final class JsonRpcA2aClient implements A2aClientInterface
     }
 
     /**
+     * Convert a Message-shaped JSON-RPC result (spec 4.1.6) into an
+     * immediately completed ExecutionResult.
+     *
+     * The wire-level `taskId` is read from the original message payload and
+     * passed explicitly into ExecutionResult, since A2aMessage does not
+     * retain taskId.
+     *
+     * @param array<string, mixed> $message
+     */
+    private function messageToResult(array $message, string $fallbackTaskId, string $fallbackContextId, int $httpStatus): ExecutionResult
+    {
+        $taskId = is_string($message['taskId'] ?? null) && $message['taskId'] !== ''
+            ? $message['taskId']
+            : $fallbackTaskId;
+
+        $contextId = is_string($message['contextId'] ?? null) && $message['contextId'] !== ''
+            ? $message['contextId']
+            : $fallbackContextId;
+
+        $a2aMessage = A2aMessage::fromArray($message);
+
+        $metadata = [];
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $metadata[self::META_HTTP_STATUS] = $httpStatus;
+        }
+
+        return new ExecutionResult(
+            $taskId,
+            $contextId,
+            A2aTaskState::Completed,
+            [$a2aMessage],
+            [],
+            null,
+            $metadata,
+        );
+    }
+
+    /**
      * F-A9 state mapping: recognized values (all except
      * `TASK_STATE_UNSPECIFIED`) map directly with no extra metadata; every
      * lossy case maps to `Failed` and records the bounded raw value.
@@ -573,32 +643,62 @@ final class JsonRpcA2aClient implements A2aClientInterface
     }
 
     /**
-     * Extracts the google.rpc.Status reason (`error.data.details[0].reason`,
-     * falling back to `error.data.status`) from a JSON-RPC error object.
+     * Extracts the reason from a JSON-RPC error object's `error.data`.
+     *
+     * Canonical A2A v1.0 (spec 9.5): `error.data` is a list of ProtoJSON Any
+     * detail objects. A google.rpc.ErrorInfo detail carries `@type`,
+     * `reason`, `domain` and optional `metadata`. Only details whose `@type`
+     * matches the ErrorInfo type are accepted; arbitrary objects with a
+     * `reason` field are not treated as valid ErrorInfo.
+     *
+     * Legacy Forge format (deprecated): `error.data` is a google.rpc.Status
+     * object with a `details` array containing ErrorInfo objects. Retained
+     * for backward compatibility only; not the canonical A2A v1.0 format.
      *
      * @param array<array-key, mixed> $error
      */
     private static function remoteErrorReason(array $error): ?string
     {
-        $data = is_array($error['data'] ?? null) ? $error['data'] : null;
+        $data = $error['data'] ?? null;
 
-        if ($data === null) {
+        if (! is_array($data)) {
             return null;
         }
 
-        $details = is_array($data['details'] ?? null) ? $data['details'] : [];
-
-        if (array_is_list($details) && isset($details[0]) && is_array($details[0])) {
-            $reason = $details[0]['reason'] ?? null;
-
-            if (is_string($reason) && $reason !== '') {
-                return $reason;
+        // Canonical format: error.data is a list of ErrorInfo detail objects.
+        if (array_is_list($data) && isset($data[0]) && is_array($data[0])) {
+            foreach ($data as $detail) {
+                if (! is_array($detail)) {
+                    continue;
+                }
+                if (($detail['@type'] ?? null) !== A2aError::ERROR_INFO_TYPE) {
+                    continue;
+                }
+                $reason = $detail['reason'] ?? null;
+                if (is_string($reason) && $reason !== '') {
+                    return $reason;
+                }
             }
+
+            return null;
         }
 
-        $status = $data['status'] ?? null;
+        // Legacy nested format: error.data is a google.rpc.Status object
+        // with a `details` array containing ErrorInfo objects.
+        if (array_key_exists('details', $data)) {
+            $details = $data['details'];
+            if (is_array($details) && array_is_list($details) && isset($details[0]) && is_array($details[0])) {
+                $reason = $details[0]['reason'] ?? null;
 
-        return is_string($status) && $status !== '' ? $status : null;
+                if (is_string($reason) && $reason !== '') {
+                    return $reason;
+                }
+            }
+
+            return null;
+        }
+
+        return null;
     }
 
     private function transportFailureResult(
