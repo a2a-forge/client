@@ -19,8 +19,8 @@ placement decision and the pinned timeout/error semantics (E6.0.1 WS3/WS4).
 ## Requirements
 
 - PHP >= 8.3
-- `a2a-forge/core` ^1.0
-- `a2a-forge/client-http` ^1.0 (bounded-transport contract; its Guzzle
+- `a2a-forge/core` ^2.0
+- `a2a-forge/client-http` ^2.0 (bounded-transport contract; its Guzzle
   implementation is the usual way to obtain one)
 - `psr/http-client`, `psr/http-factory`, `psr/http-message`
 
@@ -31,10 +31,10 @@ Dev-only (tests): `laminas/laminas-diactoros`, `phpunit/phpunit`.
 From Packagist:
 
 ```bash
-composer require a2a-forge/client:^1.0
+composer require a2a-forge/client:^2.0
 ```
 
-During monorepo development (before the 1.0.0 tag),
+During monorepo development (before the 2.0.0 tag),
 reference the in-tree packages with path repositories:
 
 ```json
@@ -45,9 +45,9 @@ reference the in-tree packages with path repositories:
         {"type": "path", "url": "/path/to/a2a-forge/packages/client", "options": {"symlink": true}}
     ],
     "require": {
-        "a2a-forge/core": "^1.0",
-        "a2a-forge/client-http": "^1.0",
-        "a2a-forge/client": "^1.0"
+        "a2a-forge/core": "^2.0",
+        "a2a-forge/client-http": "^2.0",
+        "a2a-forge/client": "^2.0"
     }
 }
 ```
@@ -80,11 +80,9 @@ use A2aForge\Client\Http\GuzzleBoundedHttpClient;
 use A2aForge\Client\Protocol\AgentCardDiscovery;
 use A2aForge\Client\Protocol\ClientConfig;
 use A2aForge\Client\Protocol\JsonRpcA2aClient;
-use A2aForge\Core\A2aMessage;
+use A2aForge\Core\Message;
 use A2aForge\Core\ExecutionRequest;
 use GuzzleHttp\Client as GuzzleClient;
-use Laminas\Diactoros\RequestFactory;
-use Laminas\Diactoros\StreamFactory;
 
 $config = ClientConfig::fromArray([
     'endpoint' => 'http://127.0.0.1:8080/a2a',
@@ -99,7 +97,7 @@ $card = (new AgentCardDiscovery($http, new RequestFactory()))->fetch($config);
 $client = new JsonRpcA2aClient($config, $http, new RequestFactory(), new StreamFactory());
 
 $result = $client->sendMessage(
-    new ExecutionRequest(A2aMessage::text('research fragmentation', 'ctx-1')),
+    new ExecutionRequest(Message::text('research fragmentation', 'ctx-1')),
     budgetSeconds: 120.0, // wait budget; null = single blocking request
 );
 ```
@@ -151,7 +149,7 @@ only on the `sendBounded()` path.
 
 `packages/client/` subtree-splits into its own repository on the shared
 monorepo tag; its `composer.json` requires `a2a-forge/core` and
-`a2a-forge/client-http` with normal constraints (`^1.0`). The in-monorepo
-path repositories (with local `1.0.0` version overrides for the untagged
+`a2a-forge/client-http` with normal constraints (`^2.0`). The in-monorepo
+path repositories (with local `2.0.0` version overrides for the untagged
 root packages) are development scaffolding and are removed/hygiened at
 split time, exactly like the sibling packages.
